@@ -1,9 +1,9 @@
 import logging
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
 from redis_fastapi import rate_limit
 
-from pasteforge.api.dependencies import active_user_dep, auth_service_dep, user_service_dep
+from pasteforge.api.dependencies import active_user_dep, auth_service_dep, clear_auth_cookies, user_service_dep
 from pasteforge.api.dependencies.services import otp_service_dep, token_service_dep
 from pasteforge.core.exceptions import NotFoundError, TooManyRequestsError, too_many_requests_error
 from pasteforge.schemas.auth import auth_responses
@@ -86,6 +86,7 @@ async def verify_user_email(
     otp_service: otp_service_dep,
     user_service: user_service_dep,
     token_service: token_service_dep,
+    response: Response,
 ):
     otp_code = activation_request.otp_code
     new_email = str(activation_request.new_email)
@@ -95,6 +96,8 @@ async def verify_user_email(
     await user_service.update_user_email(user.id, email=new_email)
     await token_service.blacklist_by_user_id(user_id)
     await otp_service.delete_otp(otp)
+
+    clear_auth_cookies(response)
 
     logger.info("User email verification completed successfully")
 
@@ -107,8 +110,9 @@ async def verify_user_email(
     dependencies=[Depends(rate_limit("5/minute", on_limit_exceeded=too_many_requests_error))],
     responses={**auth_responses},
 )
-async def delete_user_profile(user: active_user_dep, user_service: user_service_dep):
+async def delete_user_profile(user: active_user_dep, user_service: user_service_dep, response: Response):
     await user_service.delete_user(user)
+    clear_auth_cookies(response)
 
 
 @router.post(
@@ -149,6 +153,7 @@ async def set_password(
     otp_service: otp_service_dep,
     user_service: user_service_dep,
     token_service: token_service_dep,
+    response: Response,
 ):
     otp_code = validated_data.otp_code
     email = str(validated_data.email)
@@ -166,6 +171,8 @@ async def set_password(
     logger.info("User password reset completed successfully")
 
     send_notification_email.delay(email, "Your Pasteforge Password Has Been Changed", password_change_message)
+
+    clear_auth_cookies(response)
 
     return {"data": {"message": "Your password has been changed successfully."}}
 
@@ -185,6 +192,7 @@ async def change_user_password(
     user: active_user_dep,
     token_service: token_service_dep,
     user_service: user_service_dep,
+    response: Response,
 ):
     email = user.email
     password = change_request.old_password.get_secret_value()
@@ -196,5 +204,7 @@ async def change_user_password(
     logger.info("User password changed successfully")
 
     send_notification_email.delay(email, "Your Pasteforge Password Has Been Changed", password_change_message)
+
+    clear_auth_cookies(response)
 
     return {"data": {"message": "Your password has been changed successfully."}}

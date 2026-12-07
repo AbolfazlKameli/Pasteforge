@@ -4,7 +4,14 @@ from typing import Annotated
 from fastapi import APIRouter, Cookie, Depends, Response, status
 from redis_fastapi import rate_limit
 
-from pasteforge.api.dependencies import auth_service_dep, otp_service_dep, token_service_dep, user_service_dep
+from pasteforge.api.dependencies import (
+    auth_service_dep,
+    clear_auth_cookies,
+    otp_service_dep,
+    set_auth_cookies,
+    token_service_dep,
+    user_service_dep,
+)
 from pasteforge.core.config import configs
 from pasteforge.core.exceptions import UserAlreadyExistsError, too_many_requests_error
 from pasteforge.core.security import generate_csrf_token
@@ -20,34 +27,6 @@ from pasteforge.schemas.common import DataSchema, ErrorResponse, SuccessResponse
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 logger = logging.getLogger(__name__)
-
-
-def _set_auth_cookies(response: Response, access_token: str, refresh_token: str, csrf_token: str) -> None:
-    secure = not configs.DEBUG
-
-    response.set_cookie(
-        key="refresh_token",
-        value=refresh_token,
-        httponly=True,
-        secure=secure,
-        path="/api/v1/auth/refresh",
-        max_age=86400,
-        samesite="lax",
-    )
-    response.set_cookie(
-        key="access_token", value=access_token, httponly=True, secure=secure, path="/", max_age=900, samesite="lax"
-    )
-    response.set_cookie(
-        key="csrf_token", value=csrf_token, httponly=False, secure=secure, path="/", max_age=86400, samesite="lax"
-    )
-
-
-def _clear_auth_cookies(response: Response) -> None:
-    response.delete_cookie(
-        key="refresh_token", path="/api/v1/auth/refresh", secure=not configs.DEBUG, httponly=True, samesite="lax"
-    )
-    response.delete_cookie(key="access_token", path="/", secure=not configs.DEBUG, httponly=True, samesite="lax")
-    response.delete_cookie(key="csrf_token", path="/", secure=not configs.DEBUG, httponly=False, samesite="lax")
 
 
 @router.post(
@@ -132,7 +111,7 @@ async def user_login(
 
     csrf_token = generate_csrf_token()
 
-    _set_auth_cookies(response, access_token, refresh_token, csrf_token)
+    set_auth_cookies(response, access_token, refresh_token, csrf_token)
 
     logger.info("User login successful")
 
@@ -158,7 +137,7 @@ async def user_logout(
     token_sid = token_service.get_token_sid(access_token, "access")
     await token_service.blacklist_by_sid(token_sid)
 
-    _clear_auth_cookies(response)
+    clear_auth_cookies(response)
 
     logger.info("User logout successful")
 
@@ -192,7 +171,7 @@ async def refresh_auth_token(
 
     csrf_token = generate_csrf_token()
 
-    _set_auth_cookies(response, access_token, new_refresh_token, csrf_token)
+    set_auth_cookies(response, access_token, new_refresh_token, csrf_token)
 
     logger.info("Authentication token refresh completed successfully")
 
