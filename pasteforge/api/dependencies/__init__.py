@@ -1,4 +1,4 @@
-from pasteforge.api.dependencies.auth import active_user_dep, optional_user_dep
+from pasteforge.api.dependencies.auth import active_user_dep, clear_auth_cookies, optional_user_dep, set_auth_cookies
 from pasteforge.api.dependencies.idempotency import idempotency_key_dep
 from pasteforge.api.dependencies.paginators import page_based_paginator
 from pasteforge.api.dependencies.services import (
@@ -25,4 +25,6 @@ __all__ = [
     "idempotency_key_dep",
     "page_based_paginator",
     "health_service_dep",
+    "set_auth_cookies",
+    "clear_auth_cookies",
 ]
