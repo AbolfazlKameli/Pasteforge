@@ -5,6 +5,7 @@ from fastapi import APIRouter, Cookie, Depends, Response, status
 from redis_fastapi import rate_limit
 
 from pasteforge.api.dependencies import (
+    active_user_dep,
     auth_service_dep,
     clear_auth_cookies,
     otp_service_dep,
@@ -136,11 +137,28 @@ async def user_logout(
 ):
     token_sid = token_service.get_token_sid(access_token, "access")
     await token_service.blacklist_by_sid(token_sid)
-
     clear_auth_cookies(response)
-
     logger.info("User logout successful")
+    return {"data": {"message": "User logged out successfully."}}
 
+
+@router.post(
+    "/logout-all",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(rate_limit("5/minute", on_limit_exceeded=too_many_requests_error))],
+    response_model=DataSchema[SuccessResponse],
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {
+            "model": DataSchema[ErrorResponse],
+            "description": "Invalid authentication token.",
+        },
+        status.HTTP_429_TOO_MANY_REQUESTS: {"model": DataSchema[ErrorResponse], "description": "Too many requests."},
+    },
+)
+async def user_logout_all_devices(response: Response, token_service: token_service_dep, user: active_user_dep):
+    await token_service.blacklist_by_user_id(user.id)
+    clear_auth_cookies(response)
+    logger.info("User logout successful")
     return {"data": {"message": "User logged out successfully."}}
 
 
