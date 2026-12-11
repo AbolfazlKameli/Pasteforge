@@ -1,7 +1,6 @@
 from pasteforge.core.exceptions.exceptions import (
     AppException,
     AuthenticationError,
-    EmailDeliveryError,
     ForbiddenError,
     IdempotencyConflictError,
     IdempotencyInProgressError,
@@ -17,7 +16,6 @@ from pasteforge.core.exceptions.handlers import register_exception_handlers, too
 __all__ = [
     "AppException",
     "AuthenticationError",
-    "EmailDeliveryError",
     "ForbiddenError",
     "InvalidTokenError",
     "TooManyRequestsError",
