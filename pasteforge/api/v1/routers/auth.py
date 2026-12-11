@@ -57,7 +57,7 @@ async def request_otp_to_register(
     return {
         "data": {
             "message": "Verification email sent.",
-            "otp_valid_time": int(configs.OTP_SETTINGS.EXPIRATION_TIME.total_seconds()),
+            "otp_expires_in": int(configs.OTP_SETTINGS.EXPIRATION_TIME.total_seconds()),
         }
     }
 
