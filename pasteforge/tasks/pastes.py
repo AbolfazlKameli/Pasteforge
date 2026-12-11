@@ -2,15 +2,16 @@ import asyncio
 import logging
 
 from pasteforge.db.celery_database import CelerySessionLocal
+from pasteforge.dependencies import get_redis
 from pasteforge.infrastructure.worker import celery_app
-from pasteforge.repositories import PastesRepository
+from pasteforge.repositories import PastesRepository, get_pastes_cache
 
 logger = logging.getLogger(__name__)
 
 
 async def _delete_expired_pastes() -> None:
     async with CelerySessionLocal() as db:
-        repository = PastesRepository(db)
+        repository = PastesRepository(db, await get_pastes_cache(await get_redis()))
         try:
             deleted_anonymous = await repository.delete_expired_anonymous()
             deleted_authenticated = await repository.delete_unmanageable()
