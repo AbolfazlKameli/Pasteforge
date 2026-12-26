@@ -4,6 +4,7 @@ from typing import Annotated, Any
 
 import sqlalchemy as sa
 from fastapi import Depends
+from pydantic import ValidationError
 from redis_fastapi import AsyncRedisDep, CacheBackend
 from sqlalchemy.orm import joinedload
 
@@ -22,6 +23,7 @@ PasteCacheDep = Annotated[CacheBackend, Depends(get_pastes_cache)]
 
 class PastesRepository:
     CACHE_KEY_PREFIX = "paste:"
+    DELETE_BATCH_SIZE = 500
 
     def __init__(self, db: db_dependency, cache: PasteCacheDep) -> None:
         self.db = db
@@ -47,7 +49,7 @@ class PastesRepository:
 
     @staticmethod
     def build_get_by_owner_query(owner_id: uuid.UUID) -> sa.Select[Paste]:
-        return sa.select(Paste).where(Paste.owner_id == owner_id)
+        return sa.select(Paste).where(Paste.owner_id == owner_id).order_by(Paste.created_at.desc(), Paste.id.desc())
 
     async def set_paste_cache(self, paste: Paste) -> None:
         paste_out = PasteOut.model_validate(paste)
@@ -63,7 +65,11 @@ class PastesRepository:
         cached_paste = await self.cache.get(cache_key)
 
         if cached_paste is not None:
-            paste_out = PasteOut.model_validate_json(cached_paste)
+            try:
+                paste_out = PasteOut.model_validate_json(cached_paste)
+            except ValidationError:
+                await self.invalidate_paste_cache(paste_id)
+                return None
 
             if paste_out.access_type == PastesAccessTypes.public and paste_out.expires_at > datetime.now(UTC):
                 return paste_out
@@ -125,26 +131,38 @@ class PastesRepository:
         for key, value in update_data.items():
             setattr(paste, key, value)
 
+        updated_paste = await self.save_paste(paste)
         await self.invalidate_paste_cache(paste.id)
 
-        return await self.save_paste(paste)
+        return updated_paste
 
     async def delete(self, paste: Paste) -> None:
         await self.db.delete(paste)
         await self.db.flush()
         await self.invalidate_paste_cache(paste.id)
 
-    async def delete_expired_anonymous(self) -> int:
+    async def delete_expired_anonymous(self, limit: int | None = None) -> int:
         now = datetime.now(UTC)
-        result = await self.db.execute(sa.delete(Paste).where((Paste.expires_at < now) & (Paste.owner_id.is_(None))))
+        batch_size = self.DELETE_BATCH_SIZE if limit is None else limit
+        expired_ids = (
+            sa.select(Paste.id)
+            .where((Paste.expires_at < now) & (Paste.owner_id.is_(None)))
+            .limit(batch_size)
+            .subquery()
+        )
+        result = await self.db.execute(sa.delete(Paste).where(Paste.id.in_(sa.select(expired_ids.c.id))))
         return result.rowcount
 
-    async def delete_unmanageable(self) -> int:
+    async def delete_unmanageable(self, limit: int | None = None) -> int:
         now = datetime.now(UTC)
-        stmt = sa.delete(Paste).where(
-            (Paste.expires_at + configs.PASTE_MANAGEMENT_TIME_WINDOW < now) & (Paste.owner_id.is_not(None))
+        batch_size = self.DELETE_BATCH_SIZE if limit is None else limit
+        unmanageable_ids = (
+            sa.select(Paste.id)
+            .where((Paste.expires_at + configs.PASTE_MANAGEMENT_TIME_WINDOW < now) & (Paste.owner_id.is_not(None)))
+            .limit(batch_size)
+            .subquery()
         )
-        result = await self.db.execute(stmt)
+        result = await self.db.execute(sa.delete(Paste).where(Paste.id.in_(sa.select(unmanageable_ids.c.id))))
         return result.rowcount
 
     async def save_paste(self, paste: Paste) -> Paste:

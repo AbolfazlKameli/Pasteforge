@@ -10,7 +10,7 @@ from pasteforge.schemas.validators import ContentSizeValidator, ExpiresAtValidat
 
 class PasteBase(BaseModel):
     content: str
-    syntax: str
+    syntax: str = Field(max_length=50)
     access_type: PastesAccessTypes
     expires_at: AwareDatetime
 
@@ -75,7 +75,7 @@ class ProtectedPasteRequest(BaseModel):
 
 class PasteUpdateRequest(BaseModel):
     content: ContentSizeValidator | None = None
-    syntax: str | None = None
+    syntax: str | None = Field(default=None, max_length=50)
     access_type: PastesAccessTypes | None = None
     expires_at: ExpiresAtValidator | None = None
 
