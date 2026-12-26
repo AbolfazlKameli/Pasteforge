@@ -6,7 +6,6 @@ from pasteforge.api.middlewares import CSRFMiddleware
 from pasteforge.api.v1.router import router as api_v1_router
 from pasteforge.core.config import configs
 from pasteforge.core.exceptions import register_exception_handlers
-from pasteforge.core.loggers import setup_api_logging  # noqa
 
 app = FastAPI(
     title="PasteForge",

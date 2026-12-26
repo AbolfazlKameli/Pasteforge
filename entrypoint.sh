@@ -10,9 +10,19 @@ set -e
 
 alembic upgrade head
 
+if [ -n "${UVICORN_WORKERS:-}" ]; then
+    workers=$UVICORN_WORKERS
+else
+    workers=$(( 2 * $(grep -c processor /proc/cpuinfo) + 1 ))
+    # Cap the default: every worker opens its own database pool.
+    if [ "$workers" -gt 4 ]; then
+        workers=4
+    fi
+fi
+
 uvicorn pasteforge.main:app \
     --host 0.0.0.0 \
     --port 8000 \
     --proxy-headers \
     --forwarded-allow-ips="*" \
-    --workers $(( 2 * $(grep -c processor /proc/cpuinfo) + 1 ))
+    --workers $workers
