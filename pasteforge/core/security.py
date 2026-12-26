@@ -4,7 +4,7 @@ import ipaddress
 import uuid
 
 from argon2 import PasswordHasher
-from argon2.exceptions import VerifyMismatchError
+from argon2.exceptions import InvalidHashError, VerifyMismatchError
 from fastapi import Request
 
 from pasteforge.core.config import configs
@@ -20,7 +20,7 @@ def hash_value(value: str) -> str:
 def validate_value(secret: str, value: str) -> bool:
     try:
         return hasher.verify(secret, value)
-    except VerifyMismatchError:
+    except (InvalidHashError, TypeError, ValueError, VerifyMismatchError):
         return False
 
 
@@ -40,7 +40,10 @@ def validate_csrf_token(request: Request) -> None:
 
 
 def hash_ip(ip: str) -> str:
-    normalized_ip = ipaddress.ip_address(ip).compressed
+    try:
+        normalized_ip = ipaddress.ip_address(ip).compressed
+    except (TypeError, ValueError):
+        normalized_ip = str(ip)
 
     return hmac.new(
         key=configs.SECRET_KEY.encode(),
