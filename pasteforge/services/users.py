@@ -33,10 +33,13 @@ class UserService:
         email_changed = False
 
         if email is not None:
-            if await self.exists_by_email(email):
-                raise UserAlreadyExistsError()
+            current_user = await self.get_user_by_id(user_id)
 
-            email_changed = True
+            if current_user is None or email != current_user.email:
+                if await self.exists_by_email(email):
+                    raise UserAlreadyExistsError()
+
+                email_changed = True
 
         await self.user_repo.update_by_id(user_id, **values)
         return email_changed

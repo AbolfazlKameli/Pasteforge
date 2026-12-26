@@ -6,6 +6,7 @@ from redis_fastapi import rate_limit
 from pasteforge.api.dependencies import active_user_dep, auth_service_dep, clear_auth_cookies, user_service_dep
 from pasteforge.api.dependencies.services import otp_service_dep, token_service_dep
 from pasteforge.core.exceptions import NotFoundError, TooManyRequestsError, too_many_requests_error
+from pasteforge.dependencies import db_dependency
 from pasteforge.schemas.auth import auth_responses
 from pasteforge.schemas.common import DataSchema, ErrorResponse, SuccessResponse
 from pasteforge.schemas.users import (
@@ -62,13 +63,13 @@ async def update_user_profile(
     update_request_dict = update_request.model_dump(exclude_unset=True)
     email = update_request_dict.get("email")
 
-    await auth_service.check_blacklist_for_user(email)
-
     email_changed = await user_service.update_user_data(user.id, **update_request_dict)
     if email_changed:
+        await auth_service.check_blacklist_for_user(email)
         await auth_service.generate_and_send_otp(email)
+        return {"data": {"message": "Otp code sent to your new email address."}}
 
-    return {"data": {"message": "Otp code sent to your new email address."}}
+    return {"data": {"message": "Profile updated successfully."}}
 
 
 @router.post(
@@ -153,6 +154,7 @@ async def set_password(
     otp_service: otp_service_dep,
     user_service: user_service_dep,
     token_service: token_service_dep,
+    db: db_dependency,
     response: Response,
 ):
     otp_code = validated_data.otp_code
@@ -167,6 +169,9 @@ async def set_password(
     await user_service.change_password(user, validated_data.new_password.get_secret_value())
     await token_service.blacklist_by_user_id(user.id)
     await otp_service.delete_otp(otp)
+
+    # Persist the password change before dispatching the email task.
+    await db.commit()
 
     logger.info("User password reset completed successfully")
 
@@ -192,6 +197,7 @@ async def change_user_password(
     user: active_user_dep,
     token_service: token_service_dep,
     user_service: user_service_dep,
+    db: db_dependency,
     response: Response,
 ):
     email = user.email
@@ -200,6 +206,9 @@ async def change_user_password(
 
     await user_service.change_password(user, new_password, password)
     await token_service.blacklist_by_user_id(user.id)
+
+    # Persist the password change before dispatching the email task.
+    await db.commit()
 
     logger.info("User password changed successfully")
 

@@ -18,7 +18,7 @@ class PaginatedResponse[DataT](BaseModel):
 
 
 class ErrorResponse(BaseModel):
-    error: str
+    errors: str
 
 
 class DetailedErrorResponse[DataT](BaseModel):
