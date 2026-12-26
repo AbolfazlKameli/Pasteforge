@@ -65,7 +65,6 @@ class IdempotencyRepository:
         )
         await self.db.execute(statement)
 
-
     async def delete_expired_by_key(self, *, scope_key: str, key: uuid.UUID):
         now = datetime.now(UTC)
         await self.db.execute(
