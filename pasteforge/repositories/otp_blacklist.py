@@ -11,9 +11,14 @@ class OtpBlacklistRepository:
         self.db = db
 
     async def get_active_by_email(self, email: str, current_time: datetime) -> OtpBlacklist | None:
-        stmt = sa.select(OtpBlacklist).where(
-            (OtpBlacklist.email == email)
-            & ((OtpBlacklist.expires_at >= current_time) | (OtpBlacklist.expires_at.is_(None)))
+        stmt = (
+            sa.select(OtpBlacklist)
+            .where(
+                (OtpBlacklist.email == email)
+                & ((OtpBlacklist.expires_at >= current_time) | (OtpBlacklist.expires_at.is_(None)))
+            )
+            .order_by(OtpBlacklist.id.desc())
+            .limit(1)
         )
 
         result = await self.db.execute(stmt)
