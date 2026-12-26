@@ -10,7 +10,7 @@ from pasteforge.core.security import validate_csrf_token
 
 class CSRFMiddleware(BaseHTTPMiddleware):
     SAFE_METHODS: ClassVar[set[str]] = {"GET", "HEAD", "OPTIONS", "TRACE"}
-    EXEMPT_PATHS: ClassVar[set[str]] = {"/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/register-verify"}
+    EXEMPT_PATHS: ClassVar[set[str]] = {"/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/register/verify"}
 
     AUTH_COOKIE_NAMES = ("access_token", "refresh_token")
 

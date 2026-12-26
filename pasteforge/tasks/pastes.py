@@ -13,13 +13,28 @@ async def _delete_expired_pastes() -> None:
     async with CelerySessionLocal() as db:
         repository = PastesRepository(db, await get_pastes_cache(await get_redis()))
         try:
-            deleted_anonymous = await repository.delete_expired_anonymous()
-            deleted_authenticated = await repository.delete_unmanageable()
+            deleted_anonymous_total = 0
+            deleted_authenticated_total = 0
 
-            await db.commit()
+            while True:
+                deleted_anonymous = await repository.delete_expired_anonymous()
+                deleted_authenticated = await repository.delete_unmanageable()
+
+                await db.commit()
+
+                deleted_anonymous_total += deleted_anonymous
+                deleted_authenticated_total += deleted_authenticated
+
+                if (
+                    deleted_anonymous < PastesRepository.DELETE_BATCH_SIZE
+                    and deleted_authenticated < PastesRepository.DELETE_BATCH_SIZE
+                ):
+                    break
 
             logger.info(
-                "Paste cleanup completed. Anonymous: %s, Authenticated: %s", deleted_anonymous, deleted_authenticated
+                "Paste cleanup completed. Anonymous: %s, Authenticated: %s",
+                deleted_anonymous_total,
+                deleted_authenticated_total,
             )
         except Exception:
             await db.rollback()

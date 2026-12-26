@@ -27,7 +27,7 @@ class OtpService:
         return await self.otp_repo.get_by_email(email, for_update=for_update)
 
     async def validate_otp(self, email: str, otp_code: str) -> Otp:
-        otp = await self.get_otp_by_email(email)
+        otp = await self.get_otp_by_email(email, for_update=True)
 
         if otp is None or otp.expires_at <= datetime.now(UTC) or not validate_value(otp.hashed_code, otp_code):
             raise ForbiddenError("Invalid or expired OTP code.")

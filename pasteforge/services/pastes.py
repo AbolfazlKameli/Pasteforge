@@ -10,6 +10,7 @@ from pasteforge.core.security import hash_value, validate_value
 from pasteforge.models import Paste, PastesAccessTypes
 from pasteforge.repositories import PastesRepository
 from pasteforge.schemas.pastes import PasteFilter, PasteOut
+from pasteforge.schemas.validators import get_content_size
 
 
 class PasteService:
@@ -22,7 +23,7 @@ class PasteService:
             raise NotFoundError()
 
     @staticmethod
-    def validate_paste_password(paste: Paste, password: str) -> None:
+    def validate_paste_password(paste: Paste, password: str | None) -> None:
         if paste.access_type == PastesAccessTypes.password_protected:
             if password is None:
                 raise ValidationError("A password is required for password-protected pastes.")
@@ -51,7 +52,8 @@ class PasteService:
             stmt = stmt.where(Paste.expires_at < datetime.now(UTC))
 
         if filters.search is not None:
-            stmt = stmt.where(Paste.content.ilike(f"%{filters.search}%"))
+            escaped_search = filters.search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            stmt = stmt.where(Paste.content.ilike(f"%{escaped_search}%", escape="\\"))
 
         return stmt
 
@@ -79,7 +81,7 @@ class PasteService:
 
         return paste
 
-    async def get_authorized_paste_by_id(self, paste_id: uuid.UUID, user_id: uuid.UUID | None) -> PasteOut | None:
+    async def get_authorized_paste_by_id(self, paste_id: uuid.UUID, user_id: uuid.UUID | None) -> PasteOut:
         if (paste := await self.paste_repo.get_paste_from_cache(paste_id)) is not None:
             return paste
 
@@ -87,7 +89,7 @@ class PasteService:
 
         if paste.access_type == PastesAccessTypes.private:
             if user_id is None:
-                raise AuthenticationError("Unauthenticated users can only retrieve public pastes.")
+                raise NotFoundError()
 
             self.check_ownership(paste, user_id)
 
@@ -165,6 +167,9 @@ class PasteService:
 
         elif access_type is not None:
             update_data["password"] = None
+
+        if "content" in update_data:
+            update_data["size_bytes"] = get_content_size(update_data["content"])
 
         updated_paste = await self.paste_repo.update(paste, **update_data)
 

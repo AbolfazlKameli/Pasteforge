@@ -31,7 +31,7 @@ from pasteforge.schemas.pastes import (
 router = APIRouter(prefix="/pastes", tags=["pastes"])
 
 
-def _get_password_hash_input(password) -> str | None:
+def _get_password_value(password) -> str | None:
     return password.get_secret_value() if password else None
 
 
@@ -73,11 +73,12 @@ async def create_paste(
     idempotency_service: idempotency_service_dep,
 ):
     create_data = create_request.model_dump(exclude={"password"})
-    password = _get_password_hash_input(create_request.password)
+    password = _get_password_value(create_request.password)
 
     user_id = user.id if user else None
+    client_ip = request.client.host if request.client else None
 
-    idempotency_scope = idempotency_service.build_scope_key(user_id, request.client.host)
+    idempotency_scope = idempotency_service.build_scope_key(user_id, client_ip)
     request_hash = idempotency_service.generate_request_hash(
         method=request.method, path=request.url.path, payload=create_request
     )
@@ -87,21 +88,24 @@ async def create_paste(
     )
 
     if idempotency_response is not None:
-        paste_out = PasteOut.model_validate_json(idempotency_response)
-        # To avoid a deleted paste record return in response of an idempotency key replay request
-        paste = await paste_service.get_unexpired_paste_by_id(paste_out.id, list(PastesAccessTypes))
-        return {"data": paste}
+        paste_out = PasteOut.model_validate(idempotency_response)
+        await paste_service.get_unexpired_paste_by_id(paste_out.id, list(PastesAccessTypes))
+        return {"data": paste_out}
 
-    if user is None:
-        await anon_usage_service.validate_paste_usage(request.client.host)
+    try:
+        if user is None:
+            await anon_usage_service.validate_paste_usage(client_ip)
 
-    paste = await paste_service.create_paste(owner_id=user_id, password=password, **create_data)
+        paste = await paste_service.create_paste(owner_id=user_id, password=password, **create_data)
 
-    await idempotency_service.complete_idempotency(
-        record_id=record_id,
-        response_status=status.HTTP_201_CREATED,
-        response_body=PasteOut.model_validate(paste).model_dump_json(),
-    )
+        await idempotency_service.complete_idempotency(
+            record_id=record_id,
+            response_status=status.HTTP_201_CREATED,
+            response_body=PasteOut.model_validate(paste).model_dump(mode="json"),
+        )
+    except Exception:
+        await idempotency_service.release_idempotency(record_id=record_id)
+        raise
 
     return {"data": paste}
 
@@ -158,8 +162,8 @@ async def update_paste(
     paste = await paste_service.update_paste(
         paste_id,
         user.id,
-        _get_password_hash_input(update_request.password),
-        _get_password_hash_input(update_request.new_password),
+        _get_password_value(update_request.password),
+        _get_password_value(update_request.new_password),
         **update_data,
     )
 
@@ -181,7 +185,7 @@ async def update_paste_expiration(
     paste_id: uuid.UUID, update_request: PasteExpiryRequest, paste_service: paste_service_dep, user: active_user_dep
 ):
     paste = await paste_service.update_manageable_paste_expiration(
-        paste_id, user.id, _get_password_hash_input(update_request.password), update_request.expires_at
+        paste_id, user.id, _get_password_value(update_request.password), update_request.expires_at
     )
     return {"data": paste}
 
@@ -199,4 +203,4 @@ async def update_paste_expiration(
 async def delete_paste(
     paste_id: uuid.UUID, delete_request: PasteDeleteRequest, user: active_user_dep, paste_service: paste_service_dep
 ):
-    await paste_service.delete_paste_by_id(paste_id, user.id, _get_password_hash_input(delete_request.password))
+    await paste_service.delete_paste_by_id(paste_id, user.id, _get_password_value(delete_request.password))

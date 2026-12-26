@@ -15,8 +15,8 @@ class TokenPairService:
     def __init__(self, token_repo: Annotated[TokenPairRepository, Depends(TokenPairRepository)]) -> None:
         self.token_repo = token_repo
 
-    async def blacklist_by_sid(self, sid: uuid.UUID) -> None:
-        await self.token_repo.blacklist_by_sid(sid)
+    async def blacklist_by_sid(self, sid: uuid.UUID) -> bool:
+        return await self.token_repo.blacklist_by_sid(sid)
 
     async def blacklist_by_user_id(self, user_id: uuid.UUID) -> None:
         await self.token_repo.blacklist_by_user_id(user_id)

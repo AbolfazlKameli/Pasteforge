@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from redis_fastapi import RateLimitResult
@@ -11,6 +13,8 @@ from pasteforge.core.exceptions import (
     ServiceUnavailableError,
     TooManyRequestsError,
 )
+
+logger = logging.getLogger(__name__)
 
 
 async def too_many_requests_error(request: Request, result: RateLimitResult):
@@ -30,7 +34,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(content={"data": {"errors": exc.message}}, status_code=exc.status_code)
 
     @app.exception_handler(AuthenticationError)
-    async def authentication_error_exception_handler(request: Request, exc: InvalidTokenError):
+    async def authentication_error_exception_handler(request: Request, exc: AuthenticationError):
         headers = {"WWW-Authenticate": 'Bearer error="missing_access_token"'}
         return JSONResponse(content={"data": {"errors": exc.message}}, status_code=exc.status_code, headers=headers)
 
@@ -51,6 +55,7 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def generic_exception_handler(request: Request, exc: Exception):
+        logger.exception("Unhandled exception", exc_info=exc)
         return JSONResponse(
             content={"data": {"errors": "Unexpected error."}}, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR
         )

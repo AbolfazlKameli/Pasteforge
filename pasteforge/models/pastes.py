@@ -33,7 +33,7 @@ class Paste(Base):
         index=True,
     )
     password: Mapped[str | None] = mapped_column(sa.String(), nullable=True)
-    expires_at: Mapped[datetime] = mapped_column(nullable=False, index=True)
+    expires_at: Mapped[datetime] = mapped_column(nullable=False)
     created_at: Mapped[datetime] = mapped_column(default=lambda: datetime.now(UTC), index=True)
     updated_at: Mapped[datetime] = mapped_column(
         default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC), index=True

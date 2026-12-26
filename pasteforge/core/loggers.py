@@ -12,7 +12,7 @@ def build_logging_config(component: str) -> dict:
 
     configs.LOG_DIR.mkdir(parents=True, exist_ok=True)
 
-    component_logger = "pasteforge" if component == "api" else "src.pasteforge.infrastructure.worker"
+    component_logger = "pasteforge" if component == "api" else "pasteforge.infrastructure.worker"
 
     return {
         "version": 1,
@@ -35,7 +35,7 @@ def build_logging_config(component: str) -> dict:
             },
             "component_file": {
                 "class": "logging.handlers.RotatingFileHandler",
-                "level": "DEBUG",
+                "level": configs.LOG_LEVEL,
                 "formatter": "file",
                 "filename": str(configs.LOG_DIR / f"{component}.log"),
                 "maxBytes": configs.LOG_MAX_BYTES,

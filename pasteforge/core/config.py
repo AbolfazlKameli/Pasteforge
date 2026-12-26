@@ -89,7 +89,7 @@ class ProdConfig(GlobalConfig):
 @lru_cache
 def get_configs(state: str | None) -> GlobalConfig:
     if state is None:
-        return DevConfig(ENV_STATE="development")
+        return ProdConfig(ENV_STATE="production")
 
     match state.casefold():
         case "production" | "prod":
@@ -99,7 +99,7 @@ def get_configs(state: str | None) -> GlobalConfig:
         case "test":
             return TestConfig(ENV_STATE="test")
         case _:
-            return DevConfig(ENV_STATE="development")
+            return ProdConfig(ENV_STATE="production")
 
 
 configs = get_configs(BaseConfig().ENV_STATE)

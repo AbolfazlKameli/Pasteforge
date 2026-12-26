@@ -15,20 +15,14 @@ class TokenPairRepository:
         result = await self.db.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def get_blacklisted_by_sid(self, sid: uuid.UUID) -> TokenObtainPair | None:
-        stmt = sa.select(TokenObtainPair).where(
-            (TokenObtainPair.sid == sid) & (TokenObtainPair.status == TokenPairStatuses.blacklisted)
-        )
-        result = await self.db.execute(stmt)
-        return result.scalar_one_or_none()
-
-    async def blacklist_by_sid(self, sid: uuid.UUID) -> None:
+    async def blacklist_by_sid(self, sid: uuid.UUID) -> bool:
         stmt = (
             sa.update(TokenObtainPair)
             .where((TokenObtainPair.sid == sid) & (TokenObtainPair.status != TokenPairStatuses.blacklisted))
             .values(status=TokenPairStatuses.blacklisted)
         )
-        await self.db.execute(stmt)
+        result = await self.db.execute(stmt)
+        return bool(result.rowcount)
 
     async def blacklist_by_user_id(self, user_id: uuid.UUID) -> None:
         stmt = (
@@ -43,7 +37,3 @@ class TokenPairRepository:
         self.db.add(token_pair)
         await self.db.flush()
         return token_pair
-
-    async def exists_by_sid(self, sid: uuid.UUID) -> bool:
-        stmt = sa.select(sa.exists().where(TokenObtainPair.sid == sid))
-        return bool(await self.db.scalar(stmt))

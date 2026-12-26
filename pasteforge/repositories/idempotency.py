@@ -51,11 +51,17 @@ class IdempotencyRepository:
 
         return False, existing_record
 
-    async def complete(self, *, record_id: UUID, response_status: int, response_body: str) -> None:
+    async def complete(self, *, record_id: UUID, response_status: int, response_body: dict) -> None:
         statement = (
             sa.update(IdempotencyRecord)
             .where((IdempotencyRecord.id == record_id) & (IdempotencyRecord.status == IdempotencyStatus.processing))
             .values(status=IdempotencyStatus.completed, response_status=response_status, response_body=response_body)
+        )
+        await self.db.execute(statement)
+
+    async def delete_processing(self, *, record_id: UUID) -> None:
+        statement = sa.delete(IdempotencyRecord).where(
+            (IdempotencyRecord.id == record_id) & (IdempotencyRecord.status == IdempotencyStatus.processing)
         )
         await self.db.execute(statement)
 
