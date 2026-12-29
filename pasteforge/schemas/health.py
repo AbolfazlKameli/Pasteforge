@@ -38,7 +38,7 @@ class RedisHealth(BaseModel):
 class CeleryHealth(BaseModel):
     status: HealthStatus
     workers: list[str] = Field(default_factory=list)
-    count: int
+    count: int | None = None
     message: str | None = None
 
 
