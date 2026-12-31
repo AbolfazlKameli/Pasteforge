@@ -7,12 +7,18 @@ from fastapi import Depends
 
 from pasteforge.core.exceptions import IdempotencyConflictError, IdempotencyInProgressError
 from pasteforge.core.security import hash_ip
+from pasteforge.dependencies import db_dependency
 from pasteforge.models import IdempotencyStatus
 from pasteforge.repositories import IdempotencyRepository
 
 
 class IdempotencyService:
-    def __init__(self, idempotency_repo: Annotated[IdempotencyRepository, Depends(IdempotencyRepository)]) -> None:
+    def __init__(
+        self,
+        db: db_dependency,
+        idempotency_repo: Annotated[IdempotencyRepository, Depends(IdempotencyRepository)],
+    ) -> None:
+        self.db = db
         self.idempotency_repo = idempotency_repo
 
     @staticmethod
@@ -30,7 +36,7 @@ class IdempotencyService:
 
     async def claim_idempotency(
         self, *, scope_key: str, idempotency_key: uuid.UUID, request_hash: str
-    ) -> tuple[str | None, uuid.UUID]:
+    ) -> tuple[dict | None, uuid.UUID]:
         await self.idempotency_repo.delete_expired_by_key(scope_key=scope_key, key=idempotency_key)
 
         is_new, record = await self.idempotency_repo.claim(
@@ -51,7 +57,12 @@ class IdempotencyService:
 
         return record.response_body, record.id
 
-    async def complete_idempotency(self, *, record_id: uuid.UUID, response_status: int, response_body: str) -> None:
+    async def complete_idempotency(self, *, record_id: uuid.UUID, response_status: int, response_body: dict) -> None:
         await self.idempotency_repo.complete(
             record_id=record_id, response_status=response_status, response_body=response_body
         )
+
+    async def release_idempotency(self, *, record_id: uuid.UUID) -> None:
+        await self.db.rollback()
+        await self.idempotency_repo.delete_processing(record_id=record_id)
+        await self.db.commit()

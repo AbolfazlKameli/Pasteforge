@@ -53,6 +53,8 @@ optional_user_dep = Annotated[User | None, Depends(get_optional_user)]
 
 def set_auth_cookies(response: Response, access_token: str, refresh_token: str, csrf_token: str) -> None:
     secure = not configs.DEBUG
+    access_token_max_age = int(configs.ACCESS_TOKEN_EXPIRE.total_seconds())
+    refresh_token_max_age = int(configs.REFRESH_TOKEN_EXPIRE.total_seconds())
 
     response.set_cookie(
         key="refresh_token",
@@ -60,14 +62,26 @@ def set_auth_cookies(response: Response, access_token: str, refresh_token: str, 
         httponly=True,
         secure=secure,
         path="/api/v1/auth/refresh",
-        max_age=86400,
+        max_age=refresh_token_max_age,
         samesite="lax",
     )
     response.set_cookie(
-        key="access_token", value=access_token, httponly=True, secure=secure, path="/", max_age=900, samesite="lax"
+        key="access_token",
+        value=access_token,
+        httponly=True,
+        secure=secure,
+        path="/",
+        max_age=access_token_max_age,
+        samesite="lax",
     )
     response.set_cookie(
-        key="csrf_token", value=csrf_token, httponly=False, secure=secure, path="/", max_age=86400, samesite="lax"
+        key="csrf_token",
+        value=csrf_token,
+        httponly=False,
+        secure=secure,
+        path="/",
+        max_age=refresh_token_max_age,
+        samesite="lax",
     )
 
 

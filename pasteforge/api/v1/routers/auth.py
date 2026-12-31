@@ -14,7 +14,7 @@ from pasteforge.api.dependencies import (
     user_service_dep,
 )
 from pasteforge.core.config import configs
-from pasteforge.core.exceptions import UserAlreadyExistsError, too_many_requests_error
+from pasteforge.core.exceptions import InvalidTokenError, UserAlreadyExistsError, too_many_requests_error
 from pasteforge.core.security import generate_csrf_token
 from pasteforge.schemas.auth import (
     OTPVerifyUserRegisterRequest,
@@ -94,7 +94,7 @@ async def verify_otp_code(
     dependencies=[Depends(rate_limit("5/minute", on_limit_exceeded=too_many_requests_error))],
     response_model=DataSchema[SuccessResponse],
     responses={
-        status.HTTP_400_BAD_REQUEST: {
+        status.HTTP_401_UNAUTHORIZED: {
             "model": DataSchema[ErrorResponse],
             "description": "Email or password is incorrect.",
         },
@@ -168,7 +168,6 @@ async def user_logout_all_devices(response: Response, token_service: token_servi
     dependencies=[Depends(rate_limit("5/minute", on_limit_exceeded=too_many_requests_error))],
     response_model=DataSchema[SuccessResponse],
     responses={
-        status.HTTP_400_BAD_REQUEST: {"model": DataSchema[ErrorResponse], "description": "Invalid refresh token."},
         status.HTTP_429_TOO_MANY_REQUESTS: {"model": DataSchema[ErrorResponse], "description": "Too many requests."},
         **auth_responses,
     },
@@ -183,7 +182,8 @@ async def refresh_auth_token(
     user = await user_service.get_active_user_by_id(user_id)
 
     token_sid = token_service.get_token_sid(refresh_token, "refresh")
-    await token_service.blacklist_by_sid(token_sid)
+    if not await token_service.blacklist_by_sid(token_sid):
+        raise InvalidTokenError("refresh", "Refresh token has already been used.")
 
     access_token, new_refresh_token = await token_service.create_token_pair(user.id, user.email)
 

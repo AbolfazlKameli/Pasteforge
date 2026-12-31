@@ -18,7 +18,7 @@ class HealthService:
     async def check_health(self):
         postgres, redis, celery = await asyncio.gather(self.check_postgres(), self.check_redis(), self.check_celery())
         checks = {"postgres": postgres, "redis": redis, "celery": celery}
-        is_healthy = all(check["status"] == "healthy" for check in checks.values())
+        is_healthy = postgres["status"] == "healthy" and redis["status"] == "healthy"
         return is_healthy, checks
 
     async def check_postgres(self):
