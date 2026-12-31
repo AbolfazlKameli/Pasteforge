@@ -146,7 +146,7 @@ async def retrieve_password_protected_paste(
 @router.patch(
     "/{paste_id}",
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(rate_limit("5/minute", on_limit_exceeded=too_many_requests_error))],
+    dependencies=[Depends(rate_limit("5/minute", on_limit_exceeded=too_many_requests_error, scope="paste-update"))],
     response_model=DataSchema[PasteOut],
     responses={
         **auth_responses,
@@ -193,7 +193,7 @@ async def update_paste_expiration(
 @router.delete(
     "/{paste_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(rate_limit("5/minute", on_limit_exceeded=too_many_requests_error))],
+    dependencies=[Depends(rate_limit("5/minute", on_limit_exceeded=too_many_requests_error, scope="paste-delete"))],
     responses={
         **auth_responses,
         status.HTTP_404_NOT_FOUND: {"model": DataSchema[ErrorResponse], "description": "Paste not found."},
